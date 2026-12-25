@@ -56,8 +56,9 @@ class AiActivity : Activity() {
         val preference = field("Target language or tone (optional)")
         val output = field("AI reply preview")
         val actions = mutableListOf<Button>()
-        for (action in GeminiClient.Action.entries) {
-            actions += button(action.name) {
+        val preferred = intent.getStringExtra("action")
+        for (action in GeminiClient.Action.entries.sortedBy { if (it.name == preferred) 0 else 1 }) {
+            actions += button(if (action.name == preferred) "${action.name} (selected)" else action.name) {
                 val credential = runCatching { ApiKeyStore.read(this) }.getOrNull()
                 if (credential.isNullOrBlank()) {
                     status.text = "Save your API key first"
