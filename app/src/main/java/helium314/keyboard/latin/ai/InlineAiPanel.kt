@@ -74,8 +74,16 @@ object InlineAiPanel {
         insert.isEnabled = false
         val generate = button("Generate") {
             if (busy) return@button
-            val key = runCatching { ApiKeyStore.read(ime) }.getOrNull()
-            if (key.isNullOrBlank()) { preview.text = "Set API key in ChatSaathi AI settings first."; return@button }
+            val credential = runCatching { ApiKeyStore.read(ime) }
+            val key = credential.getOrNull()
+            if (key.isNullOrBlank()) {
+                preview.text = "API key unavailable. Opening settings."
+                val intent = android.content.Intent(ime, AiActivity::class.java)
+                intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                intent.putExtra("settings_only", true)
+                ime.startActivity(intent)
+                return@button
+            }
             if (source.isBlank() && screenshot == null) return@button
             if (ime.currentInputEditorInfo !== editor || ime.currentInputConnection !== connection) { preview.text = "Chat changed. Reopen AI Reply."; return@button }
             insert.isEnabled = false
