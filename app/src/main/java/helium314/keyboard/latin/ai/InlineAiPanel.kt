@@ -36,8 +36,8 @@ object InlineAiPanel {
 
     @JvmStatic fun show(ime: InputMethodService, frame: LinearLayout, actionName: String) {
         dismiss()
-        val smart = actionName == "SMART"
-        val action = GeminiClient.Action.valueOf(if (smart) "REPLY" else actionName)
+        val imageMode = actionName == "IMAGE"
+        val action = GeminiClient.Action.valueOf(if (imageMode) "REPLY" else actionName)
         val initialConnection = ime.currentInputConnection ?: return
         val editor = ime.currentInputEditorInfo ?: return
         val pkg = editor.packageName ?: return
@@ -49,6 +49,18 @@ object InlineAiPanel {
                 InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD, InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD)) ||
             (klass == InputType.TYPE_CLASS_NUMBER && variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD)) {
             Toast.makeText(ime, "AI disabled for private fields", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        // Image opens Android's document picker only on explicit user action.
+        // No screen capture, accessibility access, or background reading.
+        if (imageMode && take(pendingScreenshot, pkg) == null) {
+            pendingScreenshot = null
+            val intent = Intent(ime, AiActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                .putExtra("pick_screenshot", true).putExtra("target_package", pkg)
+            runCatching { ime.startActivity(intent) }.onFailure {
+                Toast.makeText(ime, "Cannot open screenshot picker", Toast.LENGTH_SHORT).show()
+            }
             return
         }
 
@@ -78,17 +90,16 @@ object InlineAiPanel {
             return extracted.text?.toString()?.takeIf { extracted.startOffset == 0 && it.length <= 12000 }
         }
         val initialDraft = draft()
-        val selected = if (smart) "" else initialConnection.getSelectedText(0)?.toString().orEmpty()
-        var screenshot = if (!smart && action == GeminiClient.Action.REPLY)
+        val selected = initialConnection.getSelectedText(0)?.toString().orEmpty()
+        val screenshot = if (action == GeminiClient.Action.REPLY)
             take(pendingScreenshot, pkg).also { pendingScreenshot = null } else null
         val voice = if (action == GeminiClient.Action.REPLY || action == GeminiClient.Action.TRANSLATE)
             take(pendingVoice, pkg).also { pendingVoice = null } else null
         // Discard handoff inputs when another app is opened.
         if (pendingScreenshot?.pkg != pkg) pendingScreenshot = null
         if (pendingVoice?.pkg != pkg) pendingVoice = null
-        if (smart) pendingScreenshot = null
         val source = when {
-            smart || screenshot != null -> ""
+            screenshot != null -> ""
             action == GeminiClient.Action.REPLY -> selected.ifBlank {
                 val clip = ime.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 clip.primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
@@ -102,10 +113,9 @@ object InlineAiPanel {
             textSize = 14f
             setPadding(dp(12), dp(6), dp(12), dp(6))
             text = when {
-                smart -> "Smart reads only the active chat app window."
-                screenshot != null -> "Screenshot selected. Generate sends it to Gemini."
+                screenshot != null -> "Screenshot selected. Check that it is the intended chat. Generate sends this image to Gemini."
                 voiceTranslate -> "Voice draft:\n" + source
-                source.isBlank() -> if (action == GeminiClient.Action.REPLY) "Copy an incoming message, or use Smart / Screenshot." else "Type or select text first."
+                source.isBlank() -> if (action == GeminiClient.Action.REPLY) "Copy an incoming message, or tap Image to choose a screenshot." else "Type or select text first."
                 else -> "Input:\n" + source.take(350)
             } + if (action == GeminiClient.Action.REPLY && voice != null) "\nVoice draft: " + voice.orEmpty().take(350) else ""
         }
@@ -281,47 +291,5 @@ object InlineAiPanel {
         hidden.forEach { (v, _) -> v.visibility = View.GONE }
         frame.addView(panel, 1, LinearLayout.LayoutParams(-1, -2))
         generate.isEnabled = source.isNotBlank() || screenshot != null
-        if (smart) {
-            generate.isEnabled = false
-            var capturing = false
-            fun capture() {
-                if (!sameEditor() || capturing || busy) return
-                if (android.os.Build.VERSION.SDK_INT < 34) { notice("Smart requires Android 14+. Use More → Screenshot."); return }
-                val service = SmartCaptureService.active
-                if (service == null) {
-                    notice("Enable ChatSaathi Smart Reply in Accessibility, then tap Smart again.")
-                    button(toolsRow, "Enable") {
-                        dismiss()
-                        ime.startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                    }
-                    more.visibility = View.VISIBLE
-                    return
-                }
-                if (runCatching { ApiKeyStore.read(ime) }.getOrNull().isNullOrBlank()) { notice("API key missing. More → Settings."); more.visibility = View.VISIBLE; return }
-                capturing = true
-                notice("Capturing the active app window for Gemini…")
-                runCatching {
-                    service.capture(pkg) { encoded ->
-                        panel.post {
-                            capturing = false
-                            if (!sameEditor()) return@post
-                            if (encoded == null) notice("Cannot capture this chat. Secure screens are not supported.")
-                            else {
-                                screenshot = Pair(encoded, "image/jpeg")
-                                generate.isEnabled = true
-                                if (voice == null) startGenerate() else notice("Screenshot captured. Review voice draft before Generate:\n" + voice.take(350))
-                            }
-                        }
-                    }
-                }.onFailure { capturing = false; notice("Smart capture failed. Try again or choose a screenshot.") }
-            }
-            if (!AiOptions.smartAllowed(ime)) {
-                notice("Smart sends a screenshot of the active chat app to Gemini on each tap. No background capture. Enable only if you agree.")
-                button(toolsRow, "Allow Smart") {
-                    if (sameEditor()) { AiOptions.allowSmart(ime, true); capture() }
-                }
-                more.visibility = View.VISIBLE
-            } else capture()
-        }
     }
 }

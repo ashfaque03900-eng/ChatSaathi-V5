@@ -51,6 +51,12 @@ jobs:
           manifest="$("$aapt" dump xmltree "$apk" AndroidManifest.xml)"
           grep -F 'com.chatsaathi.keyboard.v6.debug.clipprovider' <<< "$manifest"
           grep -F 'com.chatsaathi.keyboard.v6.debug.provider' <<< "$manifest"
+          # Privacy invariant: no broad screen reading, SMS, notification listener, or contacts access.
+          if grep -E 'android\.permission\.(BIND_ACCESSIBILITY_SERVICE|READ_CONTACTS|READ_SMS|RECEIVE_SMS|BIND_NOTIFICATION_LISTENER_SERVICE)' <<< "$manifest"; then
+            echo "Unexpected sensitive access in the merged manifest"
+            exit 1
+          fi
+          echo "Verified: no accessibility service, contacts, SMS or notification-listener access."
           "$(dirname "$aapt")/apksigner" verify --verbose "$apk"
 
       - name: Upload APK

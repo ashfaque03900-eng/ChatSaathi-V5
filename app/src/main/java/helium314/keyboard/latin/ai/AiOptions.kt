@@ -28,8 +28,6 @@ object AiOptions {
         require(value.length <= 40 && value.none { it.isISOControl() })
         check(prefs(c).edit().putString("custom_language", value).commit())
     }
-    fun smartAllowed(c: Context) = prefs(c).getBoolean("smart_allowed", false)
-    fun allowSmart(c: Context, allowed: Boolean) { prefs(c).edit().putBoolean("smart_allowed", allowed).apply() }
 }
 
 object ContactProfiles {

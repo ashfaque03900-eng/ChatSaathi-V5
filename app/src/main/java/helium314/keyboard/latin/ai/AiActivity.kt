@@ -146,14 +146,8 @@ class AiActivity : Activity() {
                 .onSuccess { status.text = "Language saved." }
                 .onFailure { status.text = "Language name must be 40 characters or fewer." }
         }
-        val smart = CheckBox(this).apply {
-            text = "Allow one-tap Smart screenshot to Gemini"
-            setTextColor(Color.WHITE)
-            isChecked = AiOptions.smartAllowed(this@AiActivity)
-            setOnCheckedChangeListener { _, checked -> AiOptions.allowSmart(this@AiActivity, checked) }
-            layout.addView(this)
-        }
-        val settingsViews = listOf(key, save, remove, model, alternate, saveModels, custom, saveLanguage, smart)
+        val screenshotNotice = label("Image: manually take a screenshot and choose it from Android's picker. ChatSaathi cannot capture or read other apps' screens.")
+        val settingsViews = listOf(key, save, remove, model, alternate, saveModels, custom, saveLanguage, screenshotNotice)
         fun showSettings(show: Boolean) { settingsViews.forEach { it.visibility = if (show) android.view.View.VISIBLE else android.view.View.GONE } }
         showSettings(settingsOnly || runCatching { ApiKeyStore.read(this).isNullOrBlank() }.getOrDefault(true))
         settings.setOnClickListener { showSettings(key.visibility != android.view.View.VISIBLE) }
