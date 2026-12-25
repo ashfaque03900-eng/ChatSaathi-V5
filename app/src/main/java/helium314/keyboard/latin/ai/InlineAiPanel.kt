@@ -9,6 +9,7 @@ import android.view.View
 import android.text.InputType
 
 object InlineAiPanel {
+    var pendingScreenshot: Pair<String, String>? = null
     @JvmStatic fun show(ime: InputMethodService, frame: LinearLayout, actionName: String) {
         frame.findViewWithTag<View>("chatsaathi_ai_panel")?.let { frame.removeView(it) }
         val action = GeminiClient.Action.valueOf(actionName)
@@ -32,9 +33,10 @@ object InlineAiPanel {
                 clip.primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
             }
         } else selected.ifBlank { connection.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0)?.text?.toString().orEmpty() }
+        val screenshot = if (action == GeminiClient.Action.REPLY) pendingScreenshot.also { pendingScreenshot = null } else null
         val preview = TextView(ime).apply {
             setTextColor(Color.WHITE)
-            text = if (source.isBlank()) "Copy a message or select text first." else source.take(180)
+            text = if (screenshot != null) "Screenshot selected. Generate sends it to Gemini." else if (source.isBlank()) "Copy a message or select text first." else source.take(180)
             maxLines = 3
         }
         panel.addView(preview)
@@ -49,7 +51,7 @@ object InlineAiPanel {
         var answer = ""
         var busy = false
         val insert = button("Insert") {
-            if (answer.isNotBlank() && ime.currentInputConnection === connection && ime.currentInputEditorInfo === editor) {
+            if (!busy && answer.isNotBlank() && ime.currentInputConnection === connection && ime.currentInputEditorInfo === editor) {
                 if (action != GeminiClient.Action.REPLY && selected.isBlank()) {
                     val current = connection.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0)
                     if (current?.text?.toString() != source || current.startOffset != 0) return@button
@@ -64,7 +66,7 @@ object InlineAiPanel {
             if (busy) return@button
             val key = runCatching { ApiKeyStore.read(ime) }.getOrNull()
             if (key.isNullOrBlank()) { preview.text = "Set API key in ChatSaathi AI settings first."; return@button }
-            if (source.isBlank()) return@button
+            if (source.isBlank() && screenshot == null) return@button
             insert.isEnabled = false
             busy = true
             preview.text = "Generating..."
@@ -73,7 +75,7 @@ object InlineAiPanel {
                 GeminiClient.Action.TONE -> "Friendly and natural"
                 else -> ""
             }
-            GeminiClient.request(key, "gemini-3-flash-preview", action, source, preference) { result ->
+            GeminiClient.request(key, "gemini-3-flash-preview", action, if (screenshot != null) "Read the screenshot conversation and draft a reply to the latest incoming message." else source, preference, screenshot?.first, screenshot?.second ?: "image/jpeg") { result ->
                 panel.post {
                     busy = false
                     if (panel.parent == frame && ime.currentInputEditorInfo === editor) result.onSuccess {
@@ -85,7 +87,7 @@ object InlineAiPanel {
                 }
             }
         }
-        generate.isEnabled = source.isNotBlank()
+        generate.isEnabled = source.isNotBlank() || screenshot != null
         button("Close") { frame.removeView(panel) }
         if (action == GeminiClient.Action.REPLY) {
             button("Screenshot") {
