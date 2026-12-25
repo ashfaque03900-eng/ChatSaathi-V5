@@ -1,0 +1,76 @@
+name: Android 15 APK installation diagnostic
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [chatsaathi-v6]
+    paths:
+      - ".github/workflows/android15-install-diagnostic.yml"
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  install-diagnostic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - name: Download the exact V6.0.1 APK delivered to the phone
+        uses: actions/download-artifact@v4
+        with:
+          name: ChatSaathi-V6-debug
+          run-id: 51738901113
+          github-token: ${{ github.token }}
+          path: v6
+      - name: Download the preserved V5 APK
+        uses: actions/download-artifact@v4
+        with:
+          name: ChatSaathi-V5-debug
+          run-id: 51729294076
+          github-token: ${{ github.token }}
+          path: v5
+      - name: Prepare Android 15 emulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          if test -c /dev/kvm; then sudo chmod a+rw /dev/kvm; else echo "KVM unavailable"; exit 1; fi
+          sdkmanager --install "system-images;android-35;google_apis;x86_64"
+          echo no | avdmanager create avd --name chatsaathi35 --package "system-images;android-35;google_apis;x86_64" --force
+          nohup "$ANDROID_HOME/emulator/emulator" -avd chatsaathi35 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back none -camera-front none -memory 2048 > emulator.log 2>&1 &
+          timeout 240 adb wait-for-device
+          for i in $(seq 1 120); do
+            if [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; then break; fi
+            sleep 3
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1"
+          adb shell getprop ro.build.version.sdk
+          adb shell getprop ro.product.cpu.abilist
+      - name: Install V5 then V6 on stock Android 15
+        shell: bash
+        run: |
+          set -euo pipefail
+          v5_apk="$(find v5 -name '*.apk' -print -quit)"
+          v6_apk="$(find v6 -name '*.apk' -print -quit)"
+          test -f "$v5_apk" && test -f "$v6_apk"
+          sha256sum "$v6_apk"
+          echo "V5 install:"
+          adb install --no-streaming "$v5_apk" 2>&1 | tee v5-install.txt || true
+          echo "V6 install:"
+          adb install --no-streaming "$v6_apk" 2>&1 | tee v6-install.txt
+          adb shell pm list packages | grep -E 'helium314.keyboard.debug|com.chatsaathi.keyboard.v6.debug'
+          adb shell ime list -a -s | grep -F 'com.chatsaathi.keyboard.v6.debug'
+          adb shell am start -W -n com.chatsaathi.keyboard.v6.debug/helium314.keyboard.settings.SettingsActivity
+          sleep 3
+          adb shell pidof com.chatsaathi.keyboard.v6.debug
+          adb logcat -d -s AndroidRuntime:E PackageManager:E PackageInstaller:E > install-log.txt
+      - name: Diagnostic reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Android15-install-diagnostic
+          path: |
+            emulator.log
+            *-install.txt
+            install-log.txt
+          if-no-files-found: ignore
