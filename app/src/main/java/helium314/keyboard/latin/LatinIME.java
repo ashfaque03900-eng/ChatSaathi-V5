@@ -678,7 +678,7 @@ public class LatinIME extends InputMethodService implements
             if (frame != null && frame.findViewWithTag("chatsaathi_ai_bar") == null) {
                 android.widget.LinearLayout aiBar = new android.widget.LinearLayout(this);
                 aiBar.setBackgroundColor(android.graphics.Color.BLACK);
-                String[] actions = {"Reply", "Translate", "Improve", "Tone"};
+                String[] actions = {"Reply", "Translate", "Improve", "Tone", "Smart"};
                 for (String action : actions) {
                     android.widget.TextView button = new android.widget.TextView(this);
                     button.setText(action.equals("Reply") ? "AI Reply" : action);
@@ -686,7 +686,7 @@ public class LatinIME extends InputMethodService implements
                     button.setGravity(android.view.Gravity.CENTER);
                     button.setClickable(true);
                     button.setFocusable(true);
-                    button.setTextSize(13);
+                    button.setTextSize(11);
                     button.setMinHeight((int)(34 * getResources().getDisplayMetrics().density));
                     aiBar.addView(button, new android.widget.LinearLayout.LayoutParams(0, -2, 1));
                     button.setOnClickListener(v -> {
