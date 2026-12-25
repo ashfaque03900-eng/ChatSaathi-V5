@@ -10,8 +10,43 @@ import android.content.Context
 import android.graphics.Color
 
 class AiActivity : Activity() {
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != 901) return
+        if (resultCode == RESULT_OK) {
+            val uri = data?.data
+            if (uri != null) runCatching {
+                val mime = contentResolver.getType(uri) ?: "image/jpeg"
+                require(mime in listOf("image/jpeg", "image/png", "image/webp"))
+                val bytes = contentResolver.openInputStream(uri)!!.use { stream ->
+                    val out = java.io.ByteArrayOutputStream()
+                    val buffer = ByteArray(8192)
+                    while (true) {
+                        val count = stream.read(buffer)
+                        if (count < 0) break
+                        require(out.size() + count <= 6_000_000)
+                        out.write(buffer, 0, count)
+                    }
+                    out.toByteArray()
+                }
+                InlineAiPanel.pendingScreenshot = Pair(android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP), mime)
+            }.onFailure { Toast.makeText(this, "Cannot read screenshot (maximum 6 MB)", Toast.LENGTH_LONG).show() }
+        }
+        finish()
+    }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (intent.getBooleanExtra("pick_screenshot", false)) {
+            InlineAiPanel.pendingScreenshot = null
+            if (savedInstanceState == null) {
+                val picker = android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
+                    type = "image/*"
+                    addCategory(android.content.Intent.CATEGORY_OPENABLE)
+                }
+                runCatching { startActivityForResult(picker, 901) }.onFailure { finish() }
+            }
+            return
+        }
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(24, 24, 24, 24)
