@@ -673,7 +673,33 @@ public class LatinIME extends InputMethodService implements
 
     @Override
     public void setInputView(final View view) {
-        super.setInputView(view);
+        if (view != null && view.getParent() == null) {
+            android.widget.LinearLayout container = new android.widget.LinearLayout(this);
+            container.setOrientation(android.widget.LinearLayout.VERTICAL);
+            android.widget.LinearLayout aiBar = new android.widget.LinearLayout(this);
+            aiBar.setBackgroundColor(android.graphics.Color.BLACK);
+            String[] actions = {"Reply", "Translate", "Improve", "Tone"};
+            for (String action : actions) {
+                android.widget.TextView button = new android.widget.TextView(this);
+                button.setText(action.equals("Reply") ? "AI Reply" : action);
+                button.setTextColor(android.graphics.Color.WHITE);
+                button.setGravity(android.view.Gravity.CENTER);
+                button.setMinHeight((int)(40 * getResources().getDisplayMetrics().density));
+                aiBar.addView(button, new android.widget.LinearLayout.LayoutParams(0, -2, 1));
+                button.setOnClickListener(v -> {
+                    android.content.Intent intent = new android.content.Intent(this,
+                        helium314.keyboard.latin.ai.AiActivity.class);
+                    intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+                    intent.putExtra("action", action.toUpperCase(java.util.Locale.ROOT));
+                    startActivity(intent);
+                });
+            }
+            container.addView(aiBar, new android.widget.LinearLayout.LayoutParams(-1, -2));
+            container.addView(view, new android.widget.LinearLayout.LayoutParams(-1, -2));
+            super.setInputView(container);
+        } else {
+            super.setInputView(view);
+        }
         // updateSoftInputWindowLayoutParameters needs to happen after setInputView
         mKeyboardSwitcher.updateSoftInputWindowLayoutParameters();
         updateSuggestionStripView(view);
