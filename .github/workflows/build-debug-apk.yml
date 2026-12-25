@@ -3,7 +3,7 @@ name: Build debug APK
 on:
   workflow_dispatch:
   push:
-    branches: [chatsaathi-development]
+    branches: [chatsaathi-v6]
 
 jobs:
   build:
@@ -30,7 +30,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: ChatSaathi-V5-debug
+          name: ChatSaathi-V6-debug
           path: app/build/outputs/apk/debug/*-debug*.apk
 
       - name: Archive reports for failed job
