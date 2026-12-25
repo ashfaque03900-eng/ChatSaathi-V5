@@ -37,6 +37,22 @@ jobs:
       - name: Build with Gradle
         run: ./gradlew assembleDebug
 
+      - name: Verify install identity and APK signature
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk="$(find app/build/outputs/apk/debug -maxdepth 1 -name 'ChatSaathi_V6_*-debug.apk' -print -quit)"
+          test -f "$apk"
+          aapt="$(find "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}/build-tools" -name aapt -type f | sort -V | tail -n 1)"
+          test -x "$aapt"
+          badging="$("$aapt" dump badging "$apk")"
+          grep -F "package: name='com.chatsaathi.keyboard.v6.debug'" <<< "$badging"
+          grep -F "application-label:'ChatSaathi V6'" <<< "$badging"
+          manifest="$("$aapt" dump xmltree "$apk" AndroidManifest.xml)"
+          grep -F 'com.chatsaathi.keyboard.v6.debug.clipprovider' <<< "$manifest"
+          grep -F 'com.chatsaathi.keyboard.v6.debug.provider' <<< "$manifest"
+          "$(dirname "$aapt")/apksigner" verify --verbose "$apk"
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
