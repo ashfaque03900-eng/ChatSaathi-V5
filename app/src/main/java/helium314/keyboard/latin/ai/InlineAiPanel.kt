@@ -41,13 +41,14 @@ object InlineAiPanel {
         }
         panel.addView(preview)
         val choices = when (action) {
-            GeminiClient.Action.TRANSLATE -> listOf("English", "Hindi", "French", "Marathi", "Urdu", "Spanish", "Malagasy", "Arabic", "German")
+            GeminiClient.Action.REPLY, GeminiClient.Action.TRANSLATE -> listOf("English", "Hindi", "French", "Marathi", "Urdu", "Spanish", "Malagasy", "Arabic", "German")
             GeminiClient.Action.TONE -> listOf("Friendly", "Casual", "Romantic", "Formal", "Polite", "Humorous")
             else -> emptyList()
         }
         val selector = Spinner(ime)
         if (choices.isNotEmpty()) {
             selector.adapter = ArrayAdapter(ime, android.R.layout.simple_spinner_dropdown_item, choices)
+            if (action == GeminiClient.Action.REPLY) selector.setSelection(choices.indexOf("Hindi"))
             panel.addView(selector)
         }
         val row = LinearLayout(ime)
@@ -91,16 +92,20 @@ object InlineAiPanel {
             preview.text = "Generating..."
             val preference = when(action) {
                 GeminiClient.Action.TRANSLATE, GeminiClient.Action.TONE -> selector.selectedItem?.toString().orEmpty()
+                GeminiClient.Action.REPLY -> "BILINGUAL: " + selector.selectedItem.toString()
                 else -> ""
             }
             GeminiClient.request(key, "gemini-3-flash-preview", action, if (screenshot != null) "Read the screenshot conversation and draft a reply to the latest incoming message." else source, preference, screenshot?.first, screenshot?.second ?: "image/jpeg") { result ->
                 panel.post {
                     busy = false
                     if (panel.parent == frame && ime.currentInputEditorInfo === editor) result.onSuccess {
-                        answer = it
-                        preview.maxLines = 8
-                        preview.text = it
-                        insert.isEnabled = true
+                        if (action == GeminiClient.Action.REPLY) {
+                            val parsed = runCatching { org.json.JSONObject(it) }.getOrNull()
+                            answer = parsed?.optString("reply").orEmpty()
+                            preview.text = if (answer.isBlank()) "Invalid bilingual reply. Try again." else "Incoming translation:\n" + parsed?.optString("incoming_translation") + "\n\nReply:\n" + answer + "\n\nReply translation:\n" + parsed?.optString("reply_translation")
+                        } else { answer = it; preview.text = it }
+                        preview.maxLines = 12
+                        insert.isEnabled = answer.isNotBlank()
                     }.onFailure { preview.text = it.message ?: "Request failed" }
                 }
             }
