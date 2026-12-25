@@ -18,9 +18,13 @@ class SmartCaptureService : AccessibilityService() {
     override fun onInterrupt() {}
     override fun onDestroy() { if (active === this) active = null; super.onDestroy() }
     private val imageExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
-    fun capture(callback: (String?) -> Unit) {
-        if (Build.VERSION.SDK_INT < 30) { callback(null); return }
-        takeScreenshot(Display.DEFAULT_DISPLAY, imageExecutor, object : TakeScreenshotCallback {
+    fun capture(packageName: String, callback: (String?) -> Unit) {
+        if (Build.VERSION.SDK_INT < 34) { callback(null); return }
+        val target = windows.filter { it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION }
+            .filter { window -> window.root?.let { root -> try { root.packageName?.toString() == packageName } finally { root.recycle() } } == true }
+            .sortedByDescending { it.isFocused || it.isActive }.firstOrNull()
+        if (target == null) { callback(null); return }
+        takeScreenshotOfWindow(target.id, imageExecutor, object : TakeScreenshotCallback {
             override fun onFailure(errorCode: Int) { mainExecutor.execute { callback(null) } }
             override fun onSuccess(result: ScreenshotResult) {
                 val encoded = runCatching {
