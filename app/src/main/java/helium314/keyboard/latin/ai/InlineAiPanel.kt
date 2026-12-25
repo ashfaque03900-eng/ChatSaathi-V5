@@ -72,6 +72,14 @@ object InlineAiPanel {
             }
             panel.addView(selector)
         }
+        val style = Spinner(ime)
+        if (action == GeminiClient.Action.REPLY) {
+            val styles = listOf("Auto", "Natural", "Friendly", "Romantic", "Playful", "Short", "Formal")
+            style.adapter = object : ArrayAdapter<String>(ime, android.R.layout.simple_spinner_dropdown_item, styles) {
+                override fun getView(position: Int, convertView: View?, parent: android.view.ViewGroup): View = super.getView(position, convertView, parent).also { (it as? TextView)?.setTextColor(Color.WHITE) }
+            }
+            panel.addView(style)
+        }
         val row = LinearLayout(ime)
         panel.addView(row)
         fun button(title: String, click: () -> Unit): Button = Button(ime).apply {
@@ -122,7 +130,7 @@ object InlineAiPanel {
             draftToReplace = userDraft
             val preference = when(action) {
                 GeminiClient.Action.TRANSLATE, GeminiClient.Action.TONE -> selector.selectedItem?.toString().orEmpty()
-                GeminiClient.Action.REPLY -> "BILINGUAL: " + selector.selectedItem.toString() + if (userDraft.isNotBlank()) "\nUser draft (translate faithfully): " + userDraft else ""
+                GeminiClient.Action.REPLY -> "BILINGUAL: " + selector.selectedItem.toString() + "\nPreferred reply style: " + style.selectedItem.toString() + if (userDraft.isNotBlank()) "\nUser draft (translate faithfully): " + userDraft else ""
                 else -> ""
             }
             GeminiClient.request(key, "gemini-3-flash-preview", action, if (screenshot != null) "Read the screenshot conversation and draft a reply to the latest incoming message." else source, preference, screenshot?.first, screenshot?.second ?: "image/jpeg") { result ->
