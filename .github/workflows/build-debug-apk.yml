@@ -4,6 +4,16 @@ on:
   workflow_dispatch:
   push:
     branches: [chatsaathi-v6]
+    paths:
+      - "app/src/main/**"
+      - "app/src/debug/**"
+      - "app/build.gradle.kts"
+      - "build.gradle.kts"
+      - "settings.gradle"
+      - "gradle/**"
+      - "gradle.properties"
+      - "gradlew"
+      - "gradlew.bat"
 
 jobs:
   build:
@@ -32,9 +42,6 @@ jobs:
         with:
           name: ChatSaathi-V6-debug
           path: app/build/outputs/apk/debug/*-debug*.apk
-
-      - name: Test ChatSaathi V6 AI rules
-        run: ./gradlew testRunTestsUnitTest --tests helium314.keyboard.latin.ai.V6AiRulesTest
 
       - name: Archive reports for failed job
         uses: actions/upload-artifact@v4

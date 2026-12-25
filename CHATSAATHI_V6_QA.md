@@ -1,7 +1,7 @@
 # ChatSaathi V6 — release verification
 
 ## Automated checks
-The V6 build workflow generates the debug APK and runs V6AiRulesTest (bilingual JSON, draft equality, credential guard, model validation).
+The V6 APK workflow generates the debug APK. The separate Test ChatSaathi V6 AI rules workflow runs tools/test-v6-ai.sh against the actual ReplyRules.kt and AiOptions.kt production sources (bilingual JSON, draft equality, credential guard, model validation). These are host-side rules tests, not Android UI or live AI quality tests.
 
 ## Android device acceptance (not covered by unit tests)
 1. Preserve the installed working V5 and its API key. V6 debug uses the same application ID; check update/signing compatibility before uninstalling anything.
