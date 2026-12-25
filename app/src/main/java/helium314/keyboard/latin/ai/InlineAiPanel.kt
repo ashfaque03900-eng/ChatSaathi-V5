@@ -26,7 +26,7 @@ object InlineAiPanel {
             setBackgroundColor(Color.rgb(25,25,25))
         }
         val selected = connection.getSelectedText(0)?.toString().orEmpty()
-        val source = if (action == GeminiClient.Action.REPLY) {
+        var source = if (action == GeminiClient.Action.REPLY) {
             selected.ifBlank {
                 val clip = ime.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 clip.primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
@@ -47,6 +47,7 @@ object InlineAiPanel {
             row.addView(this, LinearLayout.LayoutParams(0, -2, 1f))
         }
         var answer = ""
+        var busy = false
         val insert = button("Insert") {
             if (answer.isNotBlank() && ime.currentInputConnection === connection && ime.currentInputEditorInfo === editor) {
                 if (action != GeminiClient.Action.REPLY && selected.isBlank()) {
@@ -60,10 +61,12 @@ object InlineAiPanel {
         }
         insert.isEnabled = false
         val generate = button("Generate") {
+            if (busy) return@button
             val key = runCatching { ApiKeyStore.read(ime) }.getOrNull()
             if (key.isNullOrBlank()) { preview.text = "Set API key in ChatSaathi AI settings first."; return@button }
             if (source.isBlank()) return@button
             insert.isEnabled = false
+            busy = true
             preview.text = "Generating..."
             val preference = when(action) {
                 GeminiClient.Action.TRANSLATE -> "English"
@@ -72,8 +75,10 @@ object InlineAiPanel {
             }
             GeminiClient.request(key, "gemini-3-flash-preview", action, source, preference) { result ->
                 panel.post {
-                    if (panel.parent == frame) result.onSuccess {
+                    busy = false
+                    if (panel.parent == frame && ime.currentInputEditorInfo === editor) result.onSuccess {
                         answer = it
+                        preview.maxLines = 8
                         preview.text = it
                         insert.isEnabled = true
                     }.onFailure { preview.text = it.message ?: "Request failed" }
@@ -82,6 +87,15 @@ object InlineAiPanel {
         }
         generate.isEnabled = source.isNotBlank()
         button("Close") { frame.removeView(panel) }
+        if (action == GeminiClient.Action.REPLY) {
+            button("Screenshot") {
+                val intent = android.content.Intent(ime, AiActivity::class.java)
+                intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                intent.putExtra("action", "REPLY")
+                intent.putExtra("pick_screenshot", true)
+                ime.startActivity(intent)
+            }
+        }
         frame.addView(panel, 1, LinearLayout.LayoutParams(-1, -2))
     }
 }
