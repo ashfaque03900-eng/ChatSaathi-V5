@@ -12,7 +12,8 @@ object InlineAiPanel {
     var pendingScreenshot: Pair<String, String>? = null
     @JvmStatic fun show(ime: InputMethodService, frame: LinearLayout, actionName: String) {
         frame.findViewWithTag<View>("chatsaathi_ai_panel")?.let { frame.removeView(it) }
-        val action = GeminiClient.Action.valueOf(actionName)
+        val smart = actionName == "SMART"
+        val action = GeminiClient.Action.valueOf(if (smart) "REPLY" else actionName)
         val connection = ime.currentInputConnection ?: return
         val editor = ime.currentInputEditorInfo ?: return
         fun sameEditor(): Boolean {
@@ -37,7 +38,7 @@ object InlineAiPanel {
                 clip.primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
             }
         } else selected.ifBlank { connection.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0)?.text?.toString().orEmpty() }
-        val screenshot = if (action == GeminiClient.Action.REPLY) pendingScreenshot.also { pendingScreenshot = null } else null
+        var screenshot = if (!smart && action == GeminiClient.Action.REPLY) pendingScreenshot.also { pendingScreenshot = null } else null
         val preview = TextView(ime).apply {
             setTextColor(Color.WHITE)
             text = if (screenshot != null) "Screenshot selected. Generate sends it to Gemini." else if (source.isBlank()) "Copy a message or select text first." else source.take(180)
@@ -160,5 +161,31 @@ object InlineAiPanel {
             }
         }
         frame.addView(panel, 1, LinearLayout.LayoutParams(-1, -2))
+        if (smart) {
+            val service = SmartCaptureService.active
+            if (android.os.Build.VERSION.SDK_INT < 30) {
+                preview.text = "Smart Reply requires Android 11 or later."
+            } else if (service == null) {
+                preview.text = "Enable ChatSaathi Smart Reply in Accessibility settings. Smart sends a screenshot to Gemini."
+                button("Enable") {
+                    ime.startActivity(android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                }
+            } else {
+                preview.text = "Capturing screen for Gemini..."
+                generate.isEnabled = false
+                service.capture { encoded ->
+                    panel.post {
+                        if (panel.parent == frame && sameEditor()) {
+                            if (encoded == null) preview.text = "Screenshot unavailable. Secure screens cannot be captured."
+                            else {
+                                screenshot = Pair(encoded, "image/jpeg")
+                                generate.isEnabled = true
+                                generate.performClick()
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
