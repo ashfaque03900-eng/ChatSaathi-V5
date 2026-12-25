@@ -40,6 +40,16 @@ object InlineAiPanel {
             maxLines = 3
         }
         panel.addView(preview)
+        val choices = when (action) {
+            GeminiClient.Action.TRANSLATE -> listOf("English", "Hindi", "French", "Marathi", "Urdu", "Spanish", "Malagasy", "Arabic", "German")
+            GeminiClient.Action.TONE -> listOf("Friendly", "Casual", "Romantic", "Formal", "Polite", "Humorous")
+            else -> emptyList()
+        }
+        val selector = Spinner(ime)
+        if (choices.isNotEmpty()) {
+            selector.adapter = ArrayAdapter(ime, android.R.layout.simple_spinner_dropdown_item, choices)
+            panel.addView(selector)
+        }
         val row = LinearLayout(ime)
         panel.addView(row)
         fun button(title: String, click: () -> Unit): Button = Button(ime).apply {
@@ -54,7 +64,7 @@ object InlineAiPanel {
             if (!busy && answer.isNotBlank() && ime.currentInputConnection === connection && ime.currentInputEditorInfo === editor) {
                 if (action != GeminiClient.Action.REPLY && selected.isBlank()) {
                     val current = connection.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0)
-                    if (current?.text?.toString() != source || current.startOffset != 0) return@button
+                    if (current == null || current.text?.toString() != source || current.startOffset != 0) return@button
                     connection.setSelection(0, source.length)
                 } else if (selected.isNotBlank() && connection.getSelectedText(0)?.toString() != selected) return@button
                 connection.commitText(answer, 1)
@@ -67,12 +77,12 @@ object InlineAiPanel {
             val key = runCatching { ApiKeyStore.read(ime) }.getOrNull()
             if (key.isNullOrBlank()) { preview.text = "Set API key in ChatSaathi AI settings first."; return@button }
             if (source.isBlank() && screenshot == null) return@button
+            if (ime.currentInputEditorInfo !== editor || ime.currentInputConnection !== connection) { preview.text = "Chat changed. Reopen AI Reply."; return@button }
             insert.isEnabled = false
             busy = true
             preview.text = "Generating..."
             val preference = when(action) {
-                GeminiClient.Action.TRANSLATE -> "English"
-                GeminiClient.Action.TONE -> "Friendly and natural"
+                GeminiClient.Action.TRANSLATE, GeminiClient.Action.TONE -> selector.selectedItem?.toString().orEmpty()
                 else -> ""
             }
             GeminiClient.request(key, "gemini-3-flash-preview", action, if (screenshot != null) "Read the screenshot conversation and draft a reply to the latest incoming message." else source, preference, screenshot?.first, screenshot?.second ?: "image/jpeg") { result ->
