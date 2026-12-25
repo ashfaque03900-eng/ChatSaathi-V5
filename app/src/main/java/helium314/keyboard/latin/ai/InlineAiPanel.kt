@@ -3,6 +3,7 @@ package helium314.keyboard.latin.ai
 import android.inputmethodservice.InputMethodService
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.res.ColorStateList
 import android.content.Intent
 import android.graphics.Color
 import android.os.SystemClock
@@ -11,6 +12,8 @@ import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.ExtractedTextRequest
 import android.widget.*
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import helium314.keyboard.latin.R
 
 object InlineAiPanel {
@@ -32,6 +35,16 @@ object InlineAiPanel {
         val close = activeClose
         activeClose = null
         close?.invoke()
+    }
+
+    /** Explicit settings shortcut; does not read the current editor or clipboard. */
+    @JvmStatic fun openSettings(ime: InputMethodService) {
+        dismiss()
+        val intent = Intent(ime, AiActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            .putExtra("settings_only", true)
+        runCatching { ime.startActivity(intent) }.onFailure {
+            Toast.makeText(ime, "Cannot open AI settings", Toast.LENGTH_SHORT).show()
+        }
     }
 
     @JvmStatic fun show(ime: InputMethodService, frame: LinearLayout, actionName: String) {
@@ -65,10 +78,18 @@ object InlineAiPanel {
         }
 
         fun dp(n: Int) = (n * ime.resources.displayMetrics.density).toInt()
+        // The IME navigation bar may overlay the bottom of the input view, especially
+        // with three-button navigation. Reserve space even if OEM insets are consumed.
+        val navInset = ViewCompat.getRootWindowInsets(frame)
+            ?.getInsets(WindowInsetsCompat.Type.navigationBars())?.bottom ?: 0
+        val navHeightId = ime.resources.getIdentifier("navigation_bar_height", "dimen", "android")
+        val navFallback = if (navHeightId != 0) ime.resources.getDimensionPixelSize(navHeightId) else dp(48)
+        val safeBottom = (if (navInset > 0) navInset else navFallback).coerceIn(dp(24), dp(64))
         val panel = LinearLayout(ime).apply {
             tag = "chatsaathi_ai_panel"
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.rgb(25, 25, 25))
+            setPadding(0, 0, 0, safeBottom)
         }
         // Show AI in place of the key rows, not on top of them. Keyboard returns on Insert/Close.
         val hidden = listOfNotNull(frame.findViewById<View>(R.id.keyboard_view_wrapper),
@@ -120,7 +141,6 @@ object InlineAiPanel {
             } + if (action == GeminiClient.Action.REPLY && voice != null) "\nVoice draft: " + voice.orEmpty().take(350) else ""
         }
         val scroll = ScrollView(ime).apply { addView(preview) }
-        panel.addView(scroll, LinearLayout.LayoutParams(-1, dp(108)))
 
         val options = LinearLayout(ime).apply { orientation = LinearLayout.HORIZONTAL }
         fun spinner(row: LinearLayout, values: List<String>, current: String): Spinner =
@@ -158,7 +178,6 @@ object InlineAiPanel {
         val style = if (action == GeminiClient.Action.REPLY) spinner(options,
             listOf("Auto", "Natural", "Friendly", "Romantic", "Playful", "Short", "Formal"),
             stylePrefs.getString("style", "Auto") ?: "Auto").also { persist(it, "chatsaathi_style", "style") } else null
-        if (options.childCount > 0) panel.addView(options)
 
         val primary = LinearLayout(ime)
         val more = LinearLayout(ime).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
@@ -166,14 +185,18 @@ object InlineAiPanel {
         val toolsRow = LinearLayout(ime)
         fun button(row: LinearLayout, title: String, click: () -> Unit): Button = Button(ime).apply {
             text = title
-            textSize = 11f
+            textSize = 12f
             isAllCaps = false
             minimumWidth = 0
             minWidth = 0
             minimumHeight = 0
             setPadding(dp(2), 0, dp(2), 0)
+            val states = arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf())
+            setTextColor(ColorStateList(states, intArrayOf(Color.rgb(165, 165, 165), Color.WHITE)))
+            backgroundTintList = ColorStateList(states, intArrayOf(Color.rgb(45, 45, 45),
+                if (title == "Generate" || title == "Insert / Edit") Color.rgb(45, 83, 148) else Color.rgb(61, 64, 73)))
             setOnClickListener { click() }
-            row.addView(this, LinearLayout.LayoutParams(0, dp(44), 1f))
+            row.addView(this, LinearLayout.LayoutParams(0, dp(46), 1f))
         }
         val mainModel = AiOptions.mainModel(ime)
         val alternateModel = AiOptions.alternateModel(ime).takeIf { it != mainModel }.orEmpty()
@@ -195,7 +218,7 @@ object InlineAiPanel {
         }
         if (action == GeminiClient.Action.REPLY) button(toolsRow, "Screenshot") { startAux("pick_screenshot") }
         if (action == GeminiClient.Action.REPLY || action == GeminiClient.Action.TRANSLATE) button(toolsRow, "Voice") { startAux("voice_input") }
-        button(toolsRow, "Settings") { startAux("settings_only") }
+        button(toolsRow, "Settings") { openSettings(ime) }
 
         var answer = ""
         var busy = false
@@ -209,7 +232,7 @@ object InlineAiPanel {
             answer = ""
             insert.isEnabled = false
             val key = runCatching { ApiKeyStore.read(ime) }.getOrNull()
-            if (key.isNullOrBlank()) { notice("API key missing. More → Settings."); return }
+            if (key.isNullOrBlank()) { notice("API key missing. Tap ⚙ Settings on the top bar."); return }
             if (source.isBlank() && screenshot == null) { notice("Copy a message or choose a screenshot first."); return }
             val before = draft()
             if (before == null) { notice("Cannot safely read this chat draft. Try again."); return }
@@ -284,10 +307,19 @@ object InlineAiPanel {
             if (ic.commitText(answer, 1)) dismiss() else notice("Insert failed. Nothing sent automatically.")
         }
         insert.isEnabled = false
-        button(primary, "More") { more.visibility = if (more.visibility == View.VISIBLE) View.GONE else View.VISIBLE }
+        button(primary, "More") {
+            val expanded = more.visibility != View.VISIBLE
+            more.visibility = if (expanded) View.VISIBLE else View.GONE
+            // Keep the expanded tools compact; long input/replies remain scrollable.
+            scroll.layoutParams = LinearLayout.LayoutParams(-1, dp(if (expanded) 60 else 108))
+        }
         button(primary, "Keyboard") { dismiss() }
+        // Place every interactive control above the scrollable preview, never behind
+        // Android's bottom navigation bar. Settings also has a persistent shortcut.
         panel.addView(primary)
         panel.addView(more)
+        if (options.childCount > 0) panel.addView(options)
+        panel.addView(scroll, LinearLayout.LayoutParams(-1, dp(108)))
         hidden.forEach { (v, _) -> v.visibility = View.GONE }
         frame.addView(panel, 1, LinearLayout.LayoutParams(-1, -2))
         generate.isEnabled = source.isNotBlank() || screenshot != null

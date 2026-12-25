@@ -57,7 +57,7 @@ jobs:
             exit 1
           fi
           echo "Verified: no accessibility service, contacts, SMS or notification-listener access."
-          "$(dirname "$aapt")/apksigner" verify --verbose "$apk"
+          "$(dirname "$aapt")/apksigner" verify --verbose --print-certs "$apk"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4

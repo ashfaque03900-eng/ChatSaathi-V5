@@ -694,6 +694,18 @@ public class LatinIME extends InputMethodService implements
                         helium314.keyboard.latin.ai.InlineAiPanel.show(this, frame, action.toUpperCase(java.util.Locale.ROOT));
                     });
                 }
+                android.widget.TextView aiSettings = new android.widget.TextView(this);
+                aiSettings.setText("⚙");
+                aiSettings.setContentDescription("AI Settings");
+                aiSettings.setTextColor(android.graphics.Color.WHITE);
+                aiSettings.setGravity(android.view.Gravity.CENTER);
+                aiSettings.setTextSize(19);
+                aiSettings.setClickable(true);
+                aiSettings.setFocusable(true);
+                aiSettings.setMinHeight((int)(34 * getResources().getDisplayMetrics().density));
+                aiBar.addView(aiSettings, new android.widget.LinearLayout.LayoutParams(
+                        (int)(34 * getResources().getDisplayMetrics().density), -2));
+                aiSettings.setOnClickListener(v -> helium314.keyboard.latin.ai.InlineAiPanel.openSettings(this));
                 aiBar.setTag("chatsaathi_ai_bar");
                 frame.addView(aiBar, 0, new android.widget.LinearLayout.LayoutParams(-1, -2));
             }
