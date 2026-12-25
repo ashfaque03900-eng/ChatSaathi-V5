@@ -48,7 +48,16 @@ object InlineAiPanel {
         val selector = Spinner(ime)
         if (choices.isNotEmpty()) {
             selector.adapter = ArrayAdapter(ime, android.R.layout.simple_spinner_dropdown_item, choices)
-            if (action == GeminiClient.Action.REPLY) selector.setSelection(choices.indexOf("Hindi"))
+            if (action == GeminiClient.Action.REPLY) {
+                val prefs = ime.getSharedPreferences("chatsaathi_language", Context.MODE_PRIVATE)
+                selector.setSelection(choices.indexOf(prefs.getString("my_language", "Hindi")).coerceAtLeast(0))
+                selector.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+                    override fun onNothingSelected(parent: AdapterView<*>?) {}
+                    override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                        prefs.edit().putString("my_language", choices[position]).apply()
+                    }
+                }
+            }
             panel.addView(selector)
         }
         val row = LinearLayout(ime)
@@ -61,9 +70,14 @@ object InlineAiPanel {
         }
         var answer = ""
         var busy = false
+        var draftToReplace = ""
         val insert = button("Insert") {
             if (!busy && answer.isNotBlank() && ime.currentInputConnection === connection && ime.currentInputEditorInfo === editor) {
-                if (action != GeminiClient.Action.REPLY && selected.isBlank()) {
+                if (action == GeminiClient.Action.REPLY && draftToReplace.isNotBlank()) {
+                    val current = connection.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0)
+                    if (current == null || current.startOffset != 0 || current.text?.toString() != draftToReplace) { preview.text = "Draft changed. Generate again."; return@button }
+                    if (!connection.setSelection(0, draftToReplace.length)) return@button
+                } else if (action != GeminiClient.Action.REPLY && selected.isBlank()) {
                     val current = connection.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0)
                     if (current == null || current.text?.toString() != source || current.startOffset != 0) return@button
                     connection.setSelection(0, source.length)
@@ -90,9 +104,11 @@ object InlineAiPanel {
             insert.isEnabled = false
             busy = true
             preview.text = "Generating..."
+            val userDraft = if (action == GeminiClient.Action.REPLY && selected.isBlank()) connection.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0)?.text?.toString().orEmpty() else ""
+            draftToReplace = userDraft
             val preference = when(action) {
                 GeminiClient.Action.TRANSLATE, GeminiClient.Action.TONE -> selector.selectedItem?.toString().orEmpty()
-                GeminiClient.Action.REPLY -> "BILINGUAL: " + selector.selectedItem.toString()
+                GeminiClient.Action.REPLY -> "BILINGUAL: " + selector.selectedItem.toString() + if (userDraft.isNotBlank()) "\nUser draft (translate faithfully): " + userDraft else ""
                 else -> ""
             }
             GeminiClient.request(key, "gemini-3-flash-preview", action, if (screenshot != null) "Read the screenshot conversation and draft a reply to the latest incoming message." else source, preference, screenshot?.first, screenshot?.second ?: "image/jpeg") { result ->
