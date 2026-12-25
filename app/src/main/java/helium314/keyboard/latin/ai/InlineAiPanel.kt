@@ -110,7 +110,7 @@ object InlineAiPanel {
                 ime.startActivity(intent)
                 return@button
             }
-            if (source.isBlank() && screenshot == null) return@button
+            if (source.isBlank() && screenshot == null) { preview.text = "Copy an incoming message or select a screenshot first."; return@button }
             if (!sameEditor()) { preview.text = "Chat changed. Reopen AI Reply."; return@button }
             val connection = ime.currentInputConnection ?: return@button
             insert.isEnabled = false
@@ -142,6 +142,14 @@ object InlineAiPanel {
         }
         generate.isEnabled = source.isNotBlank() || screenshot != null
         button("Close") { frame.removeView(panel) }
+        if (action == GeminiClient.Action.REPLY) {
+            val edit = button("Edit") {
+                if (busy || answer.isBlank() || !sameEditor()) return@button
+                preview.text = "To edit: type your own reply in the chat field, then Generate. Review the translation before Insert."
+                insert.isEnabled = false
+            }
+            edit.isEnabled = true
+        }
         if (action == GeminiClient.Action.REPLY) {
             button("Screenshot") {
                 val intent = android.content.Intent(ime, AiActivity::class.java)
