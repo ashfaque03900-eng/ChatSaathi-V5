@@ -80,6 +80,16 @@ object InlineAiPanel {
             }
             panel.addView(style)
         }
+        val stylePrefs = ime.getSharedPreferences("chatsaathi_style", Context.MODE_PRIVATE)
+        if (action == GeminiClient.Action.REPLY) {
+            style.setSelection(listOf("Auto", "Natural", "Friendly", "Romantic", "Playful", "Short", "Formal").indexOf(stylePrefs.getString("style", "Auto")).coerceAtLeast(0))
+            style.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+                override fun onNothingSelected(parent: AdapterView<*>?) {}
+                override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                    stylePrefs.edit().putString("style", style.selectedItem.toString()).apply()
+                }
+            }
+        }
         val row = LinearLayout(ime)
         panel.addView(row)
         fun button(title: String, click: () -> Unit): Button = Button(ime).apply {
@@ -139,7 +149,8 @@ object InlineAiPanel {
                     if (panel.parent == frame && sameEditor()) result.onSuccess {
                         if (action == GeminiClient.Action.REPLY) {
                             val parsed = runCatching { org.json.JSONObject(it) }.getOrNull()
-                            answer = parsed?.optString("reply").orEmpty()
+                            answer = parsed?.optString("reply").orEmpty().trim()
+                            if (parsed?.optString("incoming_translation").isNullOrBlank() || parsed?.optString("reply_translation").isNullOrBlank()) answer = ""
                             preview.text = if (answer.isBlank()) "Invalid bilingual reply. Try again." else "Incoming translation:\n" + parsed?.optString("incoming_translation") + "\n\nReply:\n" + answer + "\n\nReply translation:\n" + parsed?.optString("reply_translation")
                         } else { answer = it; preview.text = it }
                         preview.maxLines = Int.MAX_VALUE
