@@ -21,7 +21,7 @@ object InlineAiPanel {
             return active.packageName == editor.packageName && active.fieldId == editor.fieldId && active.inputType == editor.inputType && ime.currentInputConnection != null
         }
         val variation = editor.inputType and InputType.TYPE_MASK_VARIATION
-        if (variation == InputType.TYPE_TEXT_VARIATION_PASSWORD ||
+        if ((editor.imeOptions and android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0 || variation == InputType.TYPE_TEXT_VARIATION_PASSWORD ||
             variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD ||
             variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD ||
             (editor.inputType and InputType.TYPE_MASK_CLASS == InputType.TYPE_CLASS_NUMBER &&
@@ -31,8 +31,8 @@ object InlineAiPanel {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.rgb(25,25,25))
         }
-        val selected = connection.getSelectedText(0)?.toString().orEmpty()
-        var source = if (action == GeminiClient.Action.REPLY) {
+        val selected = if (smart) "" else connection.getSelectedText(0)?.toString().orEmpty()
+        var source = if (smart) "" else if (action == GeminiClient.Action.REPLY) {
             selected.ifBlank {
                 val clip = ime.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 clip.primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
@@ -111,6 +111,7 @@ object InlineAiPanel {
                 ime.startActivity(intent)
                 return@button
             }
+            if (source.contains(key) || (smart && screenshot == null)) { preview.text = "No safe input available."; return@button }
             if (source.isBlank() && screenshot == null) { preview.text = "Copy an incoming message or select a screenshot first."; return@button }
             if (!sameEditor()) { preview.text = "Chat changed. Reopen AI Reply."; return@button }
             val connection = ime.currentInputConnection ?: return@button
@@ -163,6 +164,7 @@ object InlineAiPanel {
         frame.addView(panel, 1, LinearLayout.LayoutParams(-1, -2))
         if (smart) {
             val service = SmartCaptureService.active
+            generate.isEnabled = false
             if (android.os.Build.VERSION.SDK_INT < 30) {
                 preview.text = "Smart Reply requires Android 11 or later."
             } else if (service == null) {
@@ -170,6 +172,8 @@ object InlineAiPanel {
                 button("Enable") {
                     ime.startActivity(android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
                 }
+            } else if (runCatching { ApiKeyStore.read(ime) }.getOrNull().isNullOrBlank()) {
+                preview.text = "Set your Gemini API key using AI Reply first."
             } else {
                 preview.text = "Capturing screen for Gemini..."
                 generate.isEnabled = false
