@@ -690,11 +690,7 @@ public class LatinIME extends InputMethodService implements
                     button.setMinHeight((int)(34 * getResources().getDisplayMetrics().density));
                     aiBar.addView(button, new android.widget.LinearLayout.LayoutParams(0, -2, 1));
                     button.setOnClickListener(v -> {
-                        android.content.Intent intent = new android.content.Intent(this,
-                            helium314.keyboard.latin.ai.AiActivity.class);
-                        intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK | android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP);
-                        intent.putExtra("action", action.toUpperCase(java.util.Locale.ROOT));
-                        startActivity(intent);
+                        helium314.keyboard.latin.ai.InlineAiPanel.show(this, frame, action.toUpperCase(java.util.Locale.ROOT));
                     });
                 }
                 aiBar.setTag("chatsaathi_ai_bar");
