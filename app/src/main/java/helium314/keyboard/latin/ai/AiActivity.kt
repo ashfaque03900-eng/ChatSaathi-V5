@@ -35,7 +35,7 @@ class AiActivity : Activity() {
             setOnClickListener { action() }
             layout.addView(this)
         }
-        label("ChatSaathi AI")
+        label("ChatSaathi AI — " + (intent.getStringExtra("action") ?: "REPLY"))
         label("Only text you submit is sent to Gemini. Google API charges and policies may apply.")
         val key = field("Gemini API key")
         key.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
@@ -53,7 +53,7 @@ class AiActivity : Activity() {
         val model = field("Gemini model ID").apply { setText("gemini-2.5-flash") }
         val source = field("Paste or type message")
         source.setText(intent.getStringExtra("source").orEmpty())
-        val preference = field("Target language or tone (optional)")
+        val preference = field(when (intent.getStringExtra("action")) { "TRANSLATE" -> "Target language"; "TONE" -> "Desired tone"; else -> "Additional instructions (optional)" })
         val output = field("AI reply preview")
         val actions = mutableListOf<Button>()
         val preferred = intent.getStringExtra("action")
