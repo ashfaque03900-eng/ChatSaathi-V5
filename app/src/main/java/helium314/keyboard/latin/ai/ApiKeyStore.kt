@@ -13,7 +13,7 @@ import javax.crypto.spec.GCMParameterSpec
 
 object ApiKeyStore {
     private const val ALIAS = "chatsaathi_gemini_key_v1"
-    private fun prefs(context: Context) = (if (Build.VERSION.SDK_INT >= 24) context.createCredentialProtectedStorageContext() else context).getSharedPreferences("chatsaathi_ai_private", Context.MODE_PRIVATE)
+    private fun prefs(context: Context) = context.getSharedPreferences("chatsaathi_ai_private", Context.MODE_PRIVATE)
     private fun key(): SecretKey {
         check(Build.VERSION.SDK_INT >= 23) { "Android 6 or later required" }
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
