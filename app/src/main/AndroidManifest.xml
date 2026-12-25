@@ -29,6 +29,13 @@ SPDX-License-Identifier: Apache-2.0 AND GPL-3.0-only
             tools:targetApi="33">
 
         <!-- Services -->
+        <service android:name=".ai.SmartCaptureService"
+            android:label="ChatSaathi Smart Reply (screen capture)"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
+            android:exported="true" android:directBootAware="false">
+            <intent-filter><action android:name="android.accessibilityservice.AccessibilityService" /></intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/chatsaathi_capture" />
+        </service>
         <service android:name="LatinIME"
                 android:label="@string/english_ime_name"
                 android:permission="android.permission.BIND_INPUT_METHOD"
