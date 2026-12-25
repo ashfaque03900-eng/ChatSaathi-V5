@@ -684,12 +684,15 @@ public class LatinIME extends InputMethodService implements
                     button.setText(action.equals("Reply") ? "AI Reply" : action);
                     button.setTextColor(android.graphics.Color.WHITE);
                     button.setGravity(android.view.Gravity.CENTER);
-                    button.setMinHeight((int)(40 * getResources().getDisplayMetrics().density));
+                    button.setClickable(true);
+                    button.setFocusable(true);
+                    button.setTextSize(13);
+                    button.setMinHeight((int)(34 * getResources().getDisplayMetrics().density));
                     aiBar.addView(button, new android.widget.LinearLayout.LayoutParams(0, -2, 1));
                     button.setOnClickListener(v -> {
                         android.content.Intent intent = new android.content.Intent(this,
                             helium314.keyboard.latin.ai.AiActivity.class);
-                        intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+                        intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK | android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP);
                         intent.putExtra("action", action.toUpperCase(java.util.Locale.ROOT));
                         startActivity(intent);
                     });
