@@ -165,10 +165,10 @@ object InlineAiPanel {
         if (smart) {
             val service = SmartCaptureService.active
             generate.isEnabled = false
-            if (android.os.Build.VERSION.SDK_INT < 30) {
-                preview.text = "Smart Reply requires Android 11 or later."
+            if (android.os.Build.VERSION.SDK_INT < 34) {
+                preview.text = "Smart Reply requires Android 14 or later."
             } else if (service == null) {
-                preview.text = "Enable ChatSaathi Smart Reply in Accessibility settings. Smart sends a screenshot to Gemini."
+                preview.text = "Enable ChatSaathi Smart Reply in Accessibility settings. Smart sends the chat application window to Gemini."
                 button("Enable") {
                     ime.startActivity(android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
                 }
@@ -177,7 +177,7 @@ object InlineAiPanel {
             } else {
                 preview.text = "Capturing screen for Gemini..."
                 generate.isEnabled = false
-                service.capture { encoded ->
+                service.capture(editor.packageName) { encoded ->
                     panel.post {
                         if (panel.parent == frame && sameEditor()) {
                             if (encoded == null) preview.text = "Screenshot unavailable. Secure screens cannot be captured."
