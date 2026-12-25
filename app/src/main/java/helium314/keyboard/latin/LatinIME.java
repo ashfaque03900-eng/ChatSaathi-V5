@@ -673,6 +673,7 @@ public class LatinIME extends InputMethodService implements
 
     @Override
     public void setInputView(final View view) {
+        helium314.keyboard.latin.ai.InlineAiPanel.dismiss();
         if (view != null) {
             android.widget.LinearLayout frame = view.findViewById(R.id.main_keyboard_frame);
             if (frame != null && frame.findViewWithTag("chatsaathi_ai_bar") == null) {
@@ -720,6 +721,7 @@ public class LatinIME extends InputMethodService implements
 
     @Override
     public void onStartInput(final EditorInfo editorInfo, final boolean restarting) {
+        helium314.keyboard.latin.ai.InlineAiPanel.dismiss();
         mHandler.onStartInput(editorInfo, restarting);
     }
 
@@ -731,6 +733,7 @@ public class LatinIME extends InputMethodService implements
 
     @Override
     public void onFinishInputView(final boolean finishingInput) {
+        helium314.keyboard.latin.ai.InlineAiPanel.dismiss();
         StatsUtils.onFinishInputView();
         mHandler.onFinishInputView(finishingInput);
         mStatsUtilsManager.onFinishInputView();
@@ -740,6 +743,7 @@ public class LatinIME extends InputMethodService implements
 
     @Override
     public void onFinishInput() {
+        helium314.keyboard.latin.ai.InlineAiPanel.dismiss();
         mHandler.onFinishInput();
         BackgroundGatheringCache.saveOrClear(this);
     }
@@ -952,6 +956,7 @@ public class LatinIME extends InputMethodService implements
 
     @Override
     public void onWindowHidden() {
+        helium314.keyboard.latin.ai.InlineAiPanel.dismiss();
         super.onWindowHidden();
         Log.i(TAG, "onWindowHidden");
         closeMainKeyboard();

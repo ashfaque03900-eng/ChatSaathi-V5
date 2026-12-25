@@ -3,7 +3,6 @@ package helium314.keyboard.latin.ai
 import android.accessibilityservice.AccessibilityService
 import android.graphics.Bitmap
 import android.os.Build
-import android.view.Display
 import android.view.accessibility.AccessibilityEvent
 import android.util.Base64
 import java.io.ByteArrayOutputStream
@@ -16,11 +15,11 @@ class SmartCaptureService : AccessibilityService() {
     override fun onServiceConnected() { active = this }
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
     override fun onInterrupt() {}
-    override fun onDestroy() { if (active === this) active = null; super.onDestroy() }
+    override fun onDestroy() { if (active === this) active = null; imageExecutor.shutdown(); super.onDestroy() }
     private val imageExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
     fun capture(packageName: String, callback: (String?) -> Unit) {
-        if (Build.VERSION.SDK_INT < 34) { callback(null); return }
-        val target = windows.filter { it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION }
+        if (Build.VERSION.SDK_INT < 34 || !AiOptions.smartAllowed(this) || packageName == this.packageName) { callback(null); return }
+        val target = windows.filter { it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION && (it.isFocused || it.isActive) }
             .filter { window -> window.root?.let { root -> try { root.packageName?.toString() == packageName } finally { root.recycle() } } == true }
             .sortedByDescending { it.isFocused || it.isActive }.firstOrNull()
         if (target == null) { callback(null); return }
