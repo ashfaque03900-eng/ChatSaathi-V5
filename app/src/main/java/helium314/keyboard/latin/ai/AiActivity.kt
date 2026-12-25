@@ -1,0 +1,86 @@
+package helium314.keyboard.latin.ai
+
+import android.app.Activity
+import android.os.Bundle
+import android.widget.*
+import android.text.InputType
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.graphics.Color
+
+class AiActivity : Activity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(24, 24, 24, 24)
+            setBackgroundColor(Color.BLACK)
+        }
+        val scroll = ScrollView(this).apply { addView(layout) }
+        setContentView(scroll)
+        fun label(value: String) = TextView(this).apply {
+            text = value
+            setTextColor(Color.WHITE)
+            layout.addView(this)
+        }
+        fun field(hintText: String) = EditText(this).apply {
+            hint = hintText
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.LTGRAY)
+            layout.addView(this)
+        }
+        fun button(title: String, action: () -> Unit) = Button(this).apply {
+            text = title
+            setOnClickListener { action() }
+            layout.addView(this)
+        }
+        label("ChatSaathi AI")
+        label("Only text you submit is sent to Gemini. Google API charges and policies may apply.")
+        val key = field("Gemini API key")
+        key.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        val status = label("")
+        button("Save API key") {
+            runCatching { ApiKeyStore.save(this, key.text.toString()) }
+                .onSuccess { key.text.clear(); status.text = "Key saved" }
+                .onFailure { status.text = "Could not save key" }
+        }
+        button("Remove API key") {
+            runCatching { ApiKeyStore.clear(this) }
+                .onSuccess { status.text = "Key removed" }
+                .onFailure { status.text = "Could not remove key" }
+        }
+        val model = field("Gemini model ID").apply { setText("gemini-2.5-flash") }
+        val source = field("Paste or type message")
+        source.setText(intent.getStringExtra("source").orEmpty())
+        val preference = field("Target language or tone (optional)")
+        val output = field("AI reply preview")
+        val actions = mutableListOf<Button>()
+        for (action in GeminiClient.Action.entries) {
+            actions += button(action.name) {
+                val credential = runCatching { ApiKeyStore.read(this) }.getOrNull()
+                if (credential.isNullOrBlank()) {
+                    status.text = "Save your API key first"
+                } else {
+                    actions.forEach { it.isEnabled = false }
+                    status.text = "Generating..."
+                    GeminiClient.request(credential, model.text.toString().trim(), action,
+                        source.text.toString(), preference.text.toString()) { result ->
+                        runOnUiThread {
+                            if (!isFinishing && !isDestroyed) {
+                                actions.forEach { it.isEnabled = true }
+                                result.onSuccess { output.setText(it); status.text = "Review your draft" }
+                                    .onFailure { status.text = it.message ?: "Request failed" }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        button("Copy reviewed reply") {
+            val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            clipboard.setPrimaryClip(ClipData.newPlainText("ChatSaathi reply", output.text.toString()))
+            status.text = "Copied"
+        }
+    }
+}
