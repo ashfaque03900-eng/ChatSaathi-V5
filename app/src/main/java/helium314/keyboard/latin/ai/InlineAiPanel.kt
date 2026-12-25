@@ -43,7 +43,12 @@ object InlineAiPanel {
             text = if (screenshot != null) "Screenshot selected. Generate sends it to Gemini." else if (source.isBlank()) "Copy a message or select text first." else source.take(180)
             maxLines = 3
         }
-        panel.addView(preview)
+        val scroll = ScrollView(ime).apply {
+            isFillViewport = false
+            addView(preview)
+        }
+        preview.setPadding(12, 8, 12, 8)
+        panel.addView(scroll, LinearLayout.LayoutParams(-1, (100 * ime.resources.displayMetrics.density).toInt()))
         val choices = when (action) {
             GeminiClient.Action.REPLY, GeminiClient.Action.TRANSLATE -> listOf("English", "Hindi", "French", "Marathi", "Urdu", "Spanish", "Malagasy", "Arabic", "German")
             GeminiClient.Action.TONE -> listOf("Friendly", "Casual", "Romantic", "Formal", "Polite", "Humorous")
@@ -89,8 +94,7 @@ object InlineAiPanel {
                     if (current == null || current.text?.toString() != source || current.startOffset != 0) return@button
                     connection.setSelection(0, source.length)
                 } else if (selected.isNotBlank() && connection.getSelectedText(0)?.toString() != selected) return@button
-                connection.commitText(answer, 1)
-                frame.removeView(panel)
+                if (connection.commitText(answer, 1)) frame.removeView(panel) else preview.text = "Insert failed. Try again."
             }
         }
         insert.isEnabled = false
@@ -128,7 +132,9 @@ object InlineAiPanel {
                             answer = parsed?.optString("reply").orEmpty()
                             preview.text = if (answer.isBlank()) "Invalid bilingual reply. Try again." else "Incoming translation:\n" + parsed?.optString("incoming_translation") + "\n\nReply:\n" + answer + "\n\nReply translation:\n" + parsed?.optString("reply_translation")
                         } else { answer = it; preview.text = it }
-                        preview.maxLines = 12
+                        preview.maxLines = Int.MAX_VALUE
+                        scroll.scrollTo(0, 0)
+                        row.getChildAt(1)?.let { (it as? Button)?.text = "Regenerate" }
                         insert.isEnabled = answer.isNotBlank()
                     }.onFailure { preview.text = it.message ?: "Request failed" }
                 }
