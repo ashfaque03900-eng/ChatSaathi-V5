@@ -80,13 +80,14 @@ class AiActivity : Activity() {
         }
         label("ChatSaathi AI — " + (intent.getStringExtra("action") ?: "REPLY"))
         label("Only text you submit is sent to Gemini. Google API charges and policies may apply.")
+        val settingsOnly = intent.getBooleanExtra("settings_only", false)
         val settings = button("API settings") {}
         val key = field("Gemini API key")
         key.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
         val status = label("")
         val save = button("Save API key") {
             runCatching { ApiKeyStore.save(this, key.text.toString()) }
-                .onSuccess { key.text.clear(); status.text = "Key saved" }
+                .onSuccess { key.text.clear(); status.text = "Key saved"; if (settingsOnly) finish() }
                 .onFailure { status.text = "Could not save key" }
         }
         val remove = button("Remove API key") {
@@ -97,8 +98,12 @@ class AiActivity : Activity() {
         val model = field("Gemini model ID").apply { setText("gemini-3-flash-preview") }
         val settingsViews = listOf(key, save, remove, model)
         fun showSettings(show: Boolean) { settingsViews.forEach { it.visibility = if (show) android.view.View.VISIBLE else android.view.View.GONE } }
-        showSettings(runCatching { ApiKeyStore.read(this).isNullOrBlank() }.getOrDefault(true))
+        showSettings(settingsOnly || runCatching { ApiKeyStore.read(this).isNullOrBlank() }.getOrDefault(true))
         settings.setOnClickListener { showSettings(key.visibility != android.view.View.VISIBLE) }
+        if (settingsOnly) {
+            button("Back to chat") { finish() }
+            return
+        }
         val source = field("Paste or type message")
         source.setText(intent.getStringExtra("source").orEmpty())
         val preference = field(when (intent.getStringExtra("action")) { "TRANSLATE" -> "Target language"; "TONE" -> "Desired tone"; else -> "Additional instructions (optional)" })
