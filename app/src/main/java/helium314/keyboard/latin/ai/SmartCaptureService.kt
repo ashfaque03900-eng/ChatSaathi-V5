@@ -17,10 +17,11 @@ class SmartCaptureService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
     override fun onInterrupt() {}
     override fun onDestroy() { if (active === this) active = null; super.onDestroy() }
+    private val imageExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
     fun capture(callback: (String?) -> Unit) {
         if (Build.VERSION.SDK_INT < 30) { callback(null); return }
-        takeScreenshot(Display.DEFAULT_DISPLAY, mainExecutor, object : TakeScreenshotCallback {
-            override fun onFailure(errorCode: Int) { callback(null) }
+        takeScreenshot(Display.DEFAULT_DISPLAY, imageExecutor, object : TakeScreenshotCallback {
+            override fun onFailure(errorCode: Int) { mainExecutor.execute { callback(null) } }
             override fun onSuccess(result: ScreenshotResult) {
                 val encoded = runCatching {
                     val buffer = result.hardwareBuffer
@@ -28,13 +29,17 @@ class SmartCaptureService : AccessibilityService() {
                         val bitmap = Bitmap.wrapHardwareBuffer(buffer, result.colorSpace) ?: error("No bitmap")
                         val copy = bitmap.copy(Bitmap.Config.ARGB_8888, false) ?: error("No copy")
                         try {
-                            val out = ByteArrayOutputStream()
-                            copy.compress(Bitmap.CompressFormat.JPEG, 80, out)
-                            Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+                            val scale = minOf(1f, 1600f / maxOf(copy.width, copy.height))
+                            val resized = if (scale < 1f) Bitmap.createScaledBitmap(copy, (copy.width * scale).toInt().coerceAtLeast(1), (copy.height * scale).toInt().coerceAtLeast(1), true) else copy
+                            try {
+                                val out = ByteArrayOutputStream()
+                                resized.compress(Bitmap.CompressFormat.JPEG, 82, out)
+                                Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+                            } finally { if (resized !== copy) resized.recycle() }
                         } finally { copy.recycle(); bitmap.recycle() }
                     } finally { buffer.close() }
                 }.getOrNull()
-                callback(encoded)
+                mainExecutor.execute { callback(encoded) }
             }
         })
     }
