@@ -36,8 +36,15 @@ object ContactProfiles {
     const val SLOTS = 6
     data class Profile(val slot: Int, val name: String, val notes: String)
     private const val ALIAS = "chatsaathi_contact_notes_v6"
-    private fun prefs(c: Context) = (if (Build.VERSION.SDK_INT >= 24)
-        c.createCredentialProtectedStorageContext() else c).getSharedPreferences("chatsaathi_contact_profiles", Context.MODE_PRIVATE)
+    private fun prefs(c: Context): android.content.SharedPreferences {
+        // Public Android API: the app uses device-protected storage. Store only AES-GCM
+        // ciphertext there, and do not load/save contact data before user unlock.
+        if (Build.VERSION.SDK_INT >= 24) {
+            val user = c.getSystemService(Context.USER_SERVICE) as android.os.UserManager
+            check(user.isUserUnlocked) { "Unlock your phone to use contact profiles" }
+        }
+        return c.getSharedPreferences("chatsaathi_contact_profiles", Context.MODE_PRIVATE)
+    }
 
     private fun key(): SecretKey {
         check(Build.VERSION.SDK_INT >= 23)
