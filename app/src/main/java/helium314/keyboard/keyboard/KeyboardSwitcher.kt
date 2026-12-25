@@ -225,7 +225,9 @@ class KeyboardSwitcher private constructor() {
         }
         val stripContainer = inputView.stripContainer
         val stripHeight = if (stripContainer.isShown) stripContainer.height else 0
-        var visibleTopY = inputHeight - (if (visibleKeyboardView.isShown) visibleKeyboardView.height else 0) - stripHeight
+        val aiBar = inputView.root.findViewWithTag<android.view.View>("chatsaathi_ai_bar")
+        val aiHeight = if (aiBar?.isShown == true) aiBar.height else 0
+        var visibleTopY = (inputHeight - (if (visibleKeyboardView.isShown) visibleKeyboardView.height else 0) - stripHeight - aiHeight).coerceAtLeast(0)
         if (Settings.getValues().mIsFloatingKeyboard)
             visibleTopY = themeContext.resources.displayMetrics.heightPixels
 
