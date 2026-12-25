@@ -52,6 +52,11 @@ SPDX-License-Identifier: Apache-2.0 AND GPL-3.0-only
         </service>
 
         <!-- Activities -->
+        <activity android:name=".ai.AiActivity"
+            android:exported="false"
+            android:directBootAware="false"
+            android:theme="@style/platformActivityTheme"
+            android:windowSoftInputMode="adjustResize" />
         <activity android:name="helium314.keyboard.settings.SettingsActivity"
                 android:theme="@style/platformActivityTheme"
                 android:icon="@mipmap/ic_launcher"
