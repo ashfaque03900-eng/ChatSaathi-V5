@@ -166,8 +166,16 @@ object InlineAiPanel {
         if (action == GeminiClient.Action.REPLY) {
             val edit = button("Edit") {
                 if (busy || answer.isBlank() || !sameEditor()) return@button
-                preview.text = "To edit: type your own reply in the chat field, then Generate. Review the translation before Insert."
-                insert.isEnabled = false
+                val current = ime.currentInputConnection ?: return@button
+                val extracted = current.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0)
+                if (extracted == null || extracted.startOffset != 0 || !extracted.text.isNullOrEmpty()) {
+                    preview.text = "Clear or finish your existing draft before editing the suggestion."
+                    return@button
+                }
+                if (current.commitText(answer, 1)) {
+                    preview.text = "Suggestion placed in your chat draft. Edit it using the keyboard; nothing is sent automatically."
+                    insert.isEnabled = false
+                }
             }
             edit.isEnabled = true
         }
