@@ -18,6 +18,14 @@ class AiActivity : Activity() {
             setBackgroundColor(Color.BLACK)
         }
         val scroll = ScrollView(this).apply { addView(layout) }
+        window.statusBarColor = Color.BLACK
+        window.navigationBarColor = Color.BLACK
+        scroll.setBackgroundColor(Color.BLACK)
+        scroll.setOnApplyWindowInsetsListener { view, insets ->
+            @Suppress("DEPRECATION")
+            view.setPadding(0, insets.systemWindowInsetTop, 0, insets.systemWindowInsetBottom)
+            insets
+        }
         setContentView(scroll)
         fun label(value: String) = TextView(this).apply {
             text = value
@@ -37,20 +45,25 @@ class AiActivity : Activity() {
         }
         label("ChatSaathi AI — " + (intent.getStringExtra("action") ?: "REPLY"))
         label("Only text you submit is sent to Gemini. Google API charges and policies may apply.")
+        val settings = button("API settings") {}
         val key = field("Gemini API key")
         key.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
         val status = label("")
-        button("Save API key") {
+        val save = button("Save API key") {
             runCatching { ApiKeyStore.save(this, key.text.toString()) }
                 .onSuccess { key.text.clear(); status.text = "Key saved" }
                 .onFailure { status.text = "Could not save key" }
         }
-        button("Remove API key") {
+        val remove = button("Remove API key") {
             runCatching { ApiKeyStore.clear(this) }
                 .onSuccess { status.text = "Key removed" }
                 .onFailure { status.text = "Could not remove key" }
         }
-        val model = field("Gemini model ID").apply { setText("gemini-2.5-flash") }
+        val model = field("Gemini model ID").apply { setText("gemini-3-flash-preview") }
+        val settingsViews = listOf(key, save, remove, model)
+        fun showSettings(show: Boolean) { settingsViews.forEach { it.visibility = if (show) android.view.View.VISIBLE else android.view.View.GONE } }
+        showSettings(runCatching { ApiKeyStore.read(this).isNullOrBlank() }.getOrDefault(true))
+        settings.setOnClickListener { showSettings(key.visibility != android.view.View.VISIBLE) }
         val source = field("Paste or type message")
         source.setText(intent.getStringExtra("source").orEmpty())
         val preference = field(when (intent.getStringExtra("action")) { "TRANSLATE" -> "Target language"; "TONE" -> "Desired tone"; else -> "Additional instructions (optional)" })
@@ -82,6 +95,7 @@ class AiActivity : Activity() {
             val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             clipboard.setPrimaryClip(ClipData.newPlainText("ChatSaathi reply", output.text.toString()))
             status.text = "Copied"
+            finish()
         }
     }
 }
