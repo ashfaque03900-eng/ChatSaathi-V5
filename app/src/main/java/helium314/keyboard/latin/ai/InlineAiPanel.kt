@@ -1,0 +1,87 @@
+package helium314.keyboard.latin.ai
+
+import android.inputmethodservice.InputMethodService
+import android.content.ClipboardManager
+import android.content.Context
+import android.graphics.Color
+import android.widget.*
+import android.view.View
+import android.text.InputType
+
+object InlineAiPanel {
+    @JvmStatic fun show(ime: InputMethodService, frame: LinearLayout, actionName: String) {
+        frame.findViewWithTag<View>("chatsaathi_ai_panel")?.let { frame.removeView(it) }
+        val action = GeminiClient.Action.valueOf(actionName)
+        val connection = ime.currentInputConnection ?: return
+        val editor = ime.currentInputEditorInfo ?: return
+        val variation = editor.inputType and InputType.TYPE_MASK_VARIATION
+        if (variation == InputType.TYPE_TEXT_VARIATION_PASSWORD ||
+            variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD ||
+            variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD ||
+            (editor.inputType and InputType.TYPE_MASK_CLASS == InputType.TYPE_CLASS_NUMBER &&
+             variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD)) return
+        val panel = LinearLayout(ime).apply {
+            tag = "chatsaathi_ai_panel"
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.rgb(25,25,25))
+        }
+        val selected = connection.getSelectedText(0)?.toString().orEmpty()
+        val source = if (action == GeminiClient.Action.REPLY) {
+            selected.ifBlank {
+                val clip = ime.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                clip.primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
+            }
+        } else selected.ifBlank { connection.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0)?.text?.toString().orEmpty() }
+        val preview = TextView(ime).apply {
+            setTextColor(Color.WHITE)
+            text = if (source.isBlank()) "Copy a message or select text first." else source.take(180)
+            maxLines = 3
+        }
+        panel.addView(preview)
+        val row = LinearLayout(ime)
+        panel.addView(row)
+        fun button(title: String, click: () -> Unit): Button = Button(ime).apply {
+            text = title
+            textSize = 11f
+            setOnClickListener { click() }
+            row.addView(this, LinearLayout.LayoutParams(0, -2, 1f))
+        }
+        var answer = ""
+        val insert = button("Insert") {
+            if (answer.isNotBlank() && ime.currentInputConnection === connection && ime.currentInputEditorInfo === editor) {
+                if (action != GeminiClient.Action.REPLY && selected.isBlank()) {
+                    val current = connection.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0)
+                    if (current?.text?.toString() != source || current.startOffset != 0) return@button
+                    connection.setSelection(0, source.length)
+                } else if (selected.isNotBlank() && connection.getSelectedText(0)?.toString() != selected) return@button
+                connection.commitText(answer, 1)
+                frame.removeView(panel)
+            }
+        }
+        insert.isEnabled = false
+        val generate = button("Generate") {
+            val key = runCatching { ApiKeyStore.read(ime) }.getOrNull()
+            if (key.isNullOrBlank()) { preview.text = "Set API key in ChatSaathi AI settings first."; return@button }
+            if (source.isBlank()) return@button
+            insert.isEnabled = false
+            preview.text = "Generating..."
+            val preference = when(action) {
+                GeminiClient.Action.TRANSLATE -> "English"
+                GeminiClient.Action.TONE -> "Friendly and natural"
+                else -> ""
+            }
+            GeminiClient.request(key, "gemini-3-flash-preview", action, source, preference) { result ->
+                panel.post {
+                    if (panel.parent == frame) result.onSuccess {
+                        answer = it
+                        preview.text = it
+                        insert.isEnabled = true
+                    }.onFailure { preview.text = it.message ?: "Request failed" }
+                }
+            }
+        }
+        generate.isEnabled = source.isNotBlank()
+        button("Close") { frame.removeView(panel) }
+        frame.addView(panel, 1, LinearLayout.LayoutParams(-1, -2))
+    }
+}
